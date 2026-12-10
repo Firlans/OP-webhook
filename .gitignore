@@ -1,0 +1,10 @@
+# Environment files
+.env
+.env.local
+
+# Go binaries and test artifacts
+/bin/
+*.exe
+*.test
+*.out
+coverage.txt
