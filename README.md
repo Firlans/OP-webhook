@@ -9,9 +9,9 @@ Server HTTP ringan berbasis Go (hanya menggunakan standard library) untuk meneri
 - Healthcheck endpoint `GET /healthz`
 - Sinyal notifikasi otomatis ke `TELEGRAM_CHAT_ID` saat server pertama kali dijalankan (`STARTUP_NOTIFY`)
 - Verifikasi HMAC signature `X-OpenProject-Signature` (`sha256=...` maupun `sha1=...`)
-- Pemformatan pesan Telegram (HTML) untuk event `WorkPackage`, `Project`, `TimeEntry`, `Attachment`, dan fallback event umum
+- Pemformatan pesan Telegram (HTML) untuk event `WorkPackage`, `Project`, `TimeEntry`, `Attachment`, `Activity` (komentar), dan fallback event umum
 - Dukungan banyak Chat ID (`TELEGRAM_CHAT_ID` dipisah koma) serta topik supergroup (`TELEGRAM_THREAD_ID`)
-- Filter event opsional (`ALLOWED_EVENTS`)
+- Filter event opsional (`ALLOWED_EVENTS`) dan filter keterlibatan pengguna (`FILTER_USER_ID`, `FILTER_USER_NAME`, `FILTER_IGNORE_SELF`)
 - Graceful shutdown (`SIGINT` / `SIGTERM`)
 
 ## Konfigurasi
@@ -34,6 +34,9 @@ Variabel lingkungan yang tersedia:
 | `OPENPROJECT_WEBHOOK_SECRET` | Tidak | - | Harus sama dengan *Signature secret* di OpenProject |
 | `OPENPROJECT_BASE_URL` | Tidak | - | URL dasar OpenProject agar link di Telegram bisa diklik |
 | `ALLOWED_EVENTS` | Tidak | semua | Daftar event yang diteruskan, mis. `work_package:created,work_package:updated` |
+| `FILTER_USER_ID` | Tidak | - | Filter ID user OpenProject (dipisah koma) agar hanya notifikasi yang terkait user tersebut yang diteruskan |
+| `FILTER_USER_NAME` | Tidak | - | Filter nama, username/login, email, atau `@mention` OpenProject (dipisah koma, case-insensitive) |
+| `FILTER_IGNORE_SELF` | Tidak | `false` | Jika `true`, abaikan notifikasi yang dipicu oleh aksi diri sendiri (`actor` cocok dengan user filter) |
 | `PORT` | Tidak | `8080` | Port HTTP server |
 | `LOG_LEVEL` | Tidak | `info` | `debug`, `info`, `warn`, atau `error` |
 

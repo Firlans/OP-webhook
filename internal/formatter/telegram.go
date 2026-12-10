@@ -25,6 +25,8 @@ func FormatTelegramHTML(event openproject.WebhookEvent, baseURL string) string {
 		return formatTimeEntry(eventName, event.TimeEntry, baseURL)
 	case event.Attachment != nil:
 		return formatAttachment(eventName, event.Attachment, baseURL)
+	case event.Activity != nil:
+		return formatActivity(eventName, event.Activity, baseURL)
 	default:
 		return formatGeneric(eventName, event.Timestamp)
 	}
@@ -159,6 +161,56 @@ func formatAttachment(eventName string, a *openproject.Attachment, baseURL strin
 	if baseURL != "" && a.Links.Self.Href != "" {
 		url := fmt.Sprintf("%s%s", baseURL, a.Links.Self.Href)
 		fmt.Fprintf(&b, "\n<a href=\"%s\">Detail Lampiran</a>", html.EscapeString(url))
+	}
+
+	return strings.TrimSpace(b.String())
+}
+
+func formatActivity(eventName string, act *openproject.Activity, baseURL string) string {
+	var b strings.Builder
+
+	normalized := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(eventName)), ".", ":")
+	isInternal := act.Internal || strings.HasSuffix(normalized, ":internal_comment")
+	if isInternal {
+		b.WriteString("🔒 <b>Komentar Internal Work Package</b>\n\n")
+	} else {
+		b.WriteString("💬 <b>Komentar Work Package</b>\n\n")
+	}
+
+	wpTitle := strings.TrimSpace(act.Links.WorkPackage.Title)
+	var wpID string
+	if act.Links.WorkPackage.Href != "" {
+		wpID = lastPathSegment(act.Links.WorkPackage.Href)
+	}
+	if act.Embedded.WorkPackage != nil {
+		if wpTitle == "" {
+			wpTitle = act.Embedded.WorkPackage.Subject
+		}
+		if wpID == "" && act.Embedded.WorkPackage.ID > 0 {
+			wpID = fmt.Sprintf("%d", act.Embedded.WorkPackage.ID)
+		}
+	}
+
+	if wpTitle != "" {
+		if baseURL != "" && wpID != "" {
+			wpURL := fmt.Sprintf("%s/work_packages/%s", baseURL, wpID)
+			fmt.Fprintf(&b, "<b>Work Package:</b> <a href=\"%s\">#%s %s</a>\n", html.EscapeString(wpURL), html.EscapeString(wpID), html.EscapeString(wpTitle))
+		} else {
+			writeField(&b, "Work Package", wpTitle)
+		}
+	}
+
+	author := strings.TrimSpace(act.Links.User.Title)
+	if author == "" && act.Embedded.User != nil {
+		author = act.Embedded.User.Name
+	}
+	writeField(&b, "Penulis", author)
+
+	if comment := truncateText(act.Comment.Raw, maxDescriptionRunes); comment != "" {
+		fmt.Fprintf(&b, "\n<b>Komentar:</b>\n<pre>%s</pre>", html.EscapeString(comment))
+	} else if baseURL != "" && wpID != "" && wpTitle == "" {
+		wpURL := fmt.Sprintf("%s/work_packages/%s", baseURL, wpID)
+		fmt.Fprintf(&b, "\n<a href=\"%s\">Buka Work Package</a>", html.EscapeString(wpURL))
 	}
 
 	return strings.TrimSpace(b.String())

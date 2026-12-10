@@ -22,6 +22,9 @@ type Config struct {
 	OpenProjectWebhookSecret string
 	OpenProjectBaseURL       string
 	AllowedEvents            map[string]struct{}
+	FilterUserIDs            []string
+	FilterUserNames          []string
+	FilterIgnoreSelf         bool
 }
 
 // Load reads configuration from an optional .env file and environment variables.
@@ -74,6 +77,11 @@ func Load(envFile string) (Config, error) {
 		return Config{}, fmt.Errorf("invalid STARTUP_NOTIFY: %w", err)
 	}
 
+	filterIgnoreSelf, err := parseBoolDefault(os.Getenv("FILTER_IGNORE_SELF"), false)
+	if err != nil {
+		return Config{}, fmt.Errorf("invalid FILTER_IGNORE_SELF: %w", err)
+	}
+
 	return Config{
 		Port:                     port,
 		LogLevel:                 parseLogLevel(os.Getenv("LOG_LEVEL")),
@@ -85,7 +93,15 @@ func Load(envFile string) (Config, error) {
 		OpenProjectWebhookSecret: strings.TrimSpace(os.Getenv("OPENPROJECT_WEBHOOK_SECRET")),
 		OpenProjectBaseURL:       baseURL,
 		AllowedEvents:            allowedEvents,
+		FilterUserIDs:            parseCSV(os.Getenv("FILTER_USER_ID")),
+		FilterUserNames:          parseCSV(os.Getenv("FILTER_USER_NAME")),
+		FilterIgnoreSelf:         filterIgnoreSelf,
 	}, nil
+}
+
+// HasUserFilter reports whether a user involvement filter is configured.
+func (c Config) HasUserFilter() bool {
+	return len(c.FilterUserIDs) > 0 || len(c.FilterUserNames) > 0
 }
 
 // IsEventAllowed reports whether the given OpenProject event name should be forwarded.

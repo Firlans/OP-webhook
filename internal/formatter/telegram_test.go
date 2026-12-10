@@ -120,3 +120,37 @@ func TestFormatTimeEntryAndGeneric(t *testing.T) {
 		t.Errorf("unexpected generic output:\n%s", generic)
 	}
 }
+
+func TestFormatActivityComment(t *testing.T) {
+	raw := `{
+		"action": "work_package_comment:internal_comment",
+		"activity": {
+			"_type": "Activity::Comment",
+			"id": 31,
+			"internal": true,
+			"comment": { "raw": "Catatan internal @Firlan" },
+			"_links": {
+				"user": { "title": "Reviewer" },
+				"workPackage": { "href": "/api/v3/work_packages/88", "title": "Refactor Auth" }
+			}
+		}
+	}`
+
+	var ev openproject.WebhookEvent
+	if err := json.Unmarshal([]byte(raw), &ev); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+
+	msg := FormatTelegramHTML(ev, "https://op.example.com")
+	for _, want := range []string{
+		"Komentar Internal Work Package",
+		"https://op.example.com/work_packages/88",
+		"#88 Refactor Auth",
+		"<b>Penulis:</b> Reviewer",
+		"Catatan internal @Firlan",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("formatted activity missing %q\ngot:\n%s", want, msg)
+		}
+	}
+}

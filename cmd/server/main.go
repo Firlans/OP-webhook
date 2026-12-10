@@ -34,6 +34,9 @@ func main() {
 	if len(cfg.TelegramChatIDs) == 0 {
 		logger.Warn("TELEGRAM_CHAT_ID is empty; send /myroom to your bot in Telegram to get the chat ID")
 	}
+	if cfg.FilterIgnoreSelf && !cfg.HasUserFilter() {
+		logger.Warn("FILTER_IGNORE_SELF is enabled but FILTER_USER_ID and FILTER_USER_NAME are empty; self-filtering has no effect")
+	}
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -79,6 +82,8 @@ func main() {
 			"signature_verification", cfg.OpenProjectWebhookSecret != "",
 			"chat_count", len(cfg.TelegramChatIDs),
 			"telegram_polling", cfg.TelegramPolling,
+			"user_filter_enabled", cfg.HasUserFilter(),
+			"filter_ignore_self", cfg.FilterIgnoreSelf,
 		)
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err

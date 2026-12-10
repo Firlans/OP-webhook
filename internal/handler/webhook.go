@@ -90,6 +90,25 @@ func (h *WebhookHandler) HandleWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.cfg.HasUserFilter() {
+		if h.cfg.FilterIgnoreSelf && event.IsActor(h.cfg.FilterUserIDs, h.cfg.FilterUserNames) {
+			h.logger.Debug("ignored self-triggered webhook event", "event", eventName)
+			writeJSON(w, http.StatusOK, map[string]string{
+				"status": "ignored",
+				"event":  eventName,
+			})
+			return
+		}
+		if !event.MatchesUser(h.cfg.FilterUserIDs, h.cfg.FilterUserNames) {
+			h.logger.Debug("ignored webhook event not matching user filter", "event", eventName)
+			writeJSON(w, http.StatusOK, map[string]string{
+				"status": "ignored",
+				"event":  eventName,
+			})
+			return
+		}
+	}
+
 	if len(h.cfg.TelegramChatIDs) == 0 {
 		h.logger.Warn("cannot forward webhook: TELEGRAM_CHAT_ID is not configured", "event", eventName)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{

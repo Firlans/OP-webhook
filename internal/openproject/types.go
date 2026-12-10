@@ -14,6 +14,8 @@ type WebhookEvent struct {
 	Project     *Project        `json:"project"`
 	TimeEntry   *TimeEntry      `json:"time_entry"`
 	Attachment  *Attachment     `json:"attachment"`
+	Activity    *Activity       `json:"activity"`
+	Actor       *User           `json:"actor"`
 	Payload     json.RawMessage `json:"payload"`
 }
 
@@ -67,6 +69,13 @@ func (e *WebhookEvent) Normalize() {
 				e.Attachment = &a
 			}
 		}
+	default:
+		if strings.HasPrefix(meta.Type, "Activity") && e.Activity == nil {
+			var act Activity
+			if json.Unmarshal(e.Payload, &act) == nil {
+				e.Activity = &act
+			}
+		}
 	}
 }
 
@@ -83,6 +92,18 @@ type Link struct {
 	Title string `json:"title"`
 }
 
+// User represents an OpenProject user entity (used for actor and _embedded user references).
+type User struct {
+	Type  string `json:"_type"`
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Login string `json:"login"`
+	Email string `json:"email"`
+	Links struct {
+		Self Link `json:"self"`
+	} `json:"_links"`
+}
+
 // WorkPackage represents an OpenProject work package entity.
 type WorkPackage struct {
 	Type           string          `json:"_type"`
@@ -97,16 +118,24 @@ type WorkPackage struct {
 	CreatedAt      string          `json:"createdAt"`
 	UpdatedAt      string          `json:"updatedAt"`
 	Links          struct {
-		Self     Link `json:"self"`
-		Project  Link `json:"project"`
-		Status   Link `json:"status"`
-		Type     Link `json:"type"`
-		Priority Link `json:"priority"`
-		Author   Link `json:"author"`
-		Assignee Link `json:"assignee"`
-		Version  Link `json:"version"`
-		Category Link `json:"category"`
+		Self        Link            `json:"self"`
+		Project     Link            `json:"project"`
+		Status      Link            `json:"status"`
+		Type        Link            `json:"type"`
+		Priority    Link            `json:"priority"`
+		Author      Link            `json:"author"`
+		Assignee    Link            `json:"assignee"`
+		Responsible Link            `json:"responsible"`
+		Version     Link            `json:"version"`
+		Category    Link            `json:"category"`
+		Watchers    json.RawMessage `json:"watchers"`
 	} `json:"_links"`
+	Embedded struct {
+		Author      *User           `json:"author"`
+		Assignee    *User           `json:"assignee"`
+		Responsible *User           `json:"responsible"`
+		Watchers    json.RawMessage `json:"watchers"`
+	} `json:"_embedded"`
 }
 
 // Project represents an OpenProject project entity.
@@ -144,6 +173,10 @@ type TimeEntry struct {
 		User        Link `json:"user"`
 		Activity    Link `json:"activity"`
 	} `json:"_links"`
+	Embedded struct {
+		User        *User        `json:"user"`
+		WorkPackage *WorkPackage `json:"workPackage"`
+	} `json:"_embedded"`
 }
 
 // Attachment represents an OpenProject attachment entity.
@@ -160,4 +193,26 @@ type Attachment struct {
 		Author    Link `json:"author"`
 		Container Link `json:"container"`
 	} `json:"_links"`
+	Embedded struct {
+		Author    *User           `json:"author"`
+		Container json.RawMessage `json:"container"`
+	} `json:"_embedded"`
+}
+
+// Activity represents an OpenProject work package comment / journal activity entity.
+type Activity struct {
+	Type      string          `json:"_type"`
+	ID        int64           `json:"id"`
+	Internal  bool            `json:"internal"`
+	Comment   FormattableText `json:"comment"`
+	CreatedAt string          `json:"createdAt"`
+	Links     struct {
+		Self        Link `json:"self"`
+		User        Link `json:"user"`
+		WorkPackage Link `json:"workPackage"`
+	} `json:"_links"`
+	Embedded struct {
+		User        *User        `json:"user"`
+		WorkPackage *WorkPackage `json:"workPackage"`
+	} `json:"_embedded"`
 }

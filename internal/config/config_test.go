@@ -17,6 +17,9 @@ TELEGRAM_CHAT_ID=-100111,222
 TELEGRAM_THREAD_ID=42
 OPENPROJECT_BASE_URL=https://op.example.com/
 ALLOWED_EVENTS=work_package:created, work_package.updated
+FILTER_USER_ID=5, 12
+FILTER_USER_NAME=Firlan, firlan@example.com
+FILTER_IGNORE_SELF=true
 `
 	if err := os.WriteFile(envPath, []byte(content), 0o600); err != nil {
 		t.Fatalf("write temp .env: %v", err)
@@ -30,12 +33,18 @@ ALLOWED_EVENTS=work_package:created, work_package.updated
 	os.Unsetenv("TELEGRAM_THREAD_ID")
 	os.Unsetenv("OPENPROJECT_BASE_URL")
 	os.Unsetenv("ALLOWED_EVENTS")
+	os.Unsetenv("FILTER_USER_ID")
+	os.Unsetenv("FILTER_USER_NAME")
+	os.Unsetenv("FILTER_IGNORE_SELF")
 	t.Cleanup(func() {
 		os.Unsetenv("TELEGRAM_BOT_TOKEN")
 		os.Unsetenv("TELEGRAM_CHAT_ID")
 		os.Unsetenv("TELEGRAM_THREAD_ID")
 		os.Unsetenv("OPENPROJECT_BASE_URL")
 		os.Unsetenv("ALLOWED_EVENTS")
+		os.Unsetenv("FILTER_USER_ID")
+		os.Unsetenv("FILTER_USER_NAME")
+		os.Unsetenv("FILTER_IGNORE_SELF")
 	})
 
 	cfg, err := Load(envPath)
@@ -64,6 +73,18 @@ ALLOWED_EVENTS=work_package:created, work_package.updated
 	if cfg.IsEventAllowed("project:created") {
 		t.Errorf("expected project:created to be disallowed")
 	}
+	if !cfg.HasUserFilter() {
+		t.Errorf("expected HasUserFilter() to be true")
+	}
+	if len(cfg.FilterUserIDs) != 2 || cfg.FilterUserIDs[0] != "5" || cfg.FilterUserIDs[1] != "12" {
+		t.Errorf("FilterUserIDs = %v, want [5 12]", cfg.FilterUserIDs)
+	}
+	if len(cfg.FilterUserNames) != 2 || cfg.FilterUserNames[0] != "Firlan" || cfg.FilterUserNames[1] != "firlan@example.com" {
+		t.Errorf("FilterUserNames = %v, want [Firlan firlan@example.com]", cfg.FilterUserNames)
+	}
+	if !cfg.FilterIgnoreSelf {
+		t.Errorf("expected FilterIgnoreSelf to be true")
+	}
 }
 
 func TestLoadRequiresTokenOnly(t *testing.T) {
@@ -71,6 +92,9 @@ func TestLoadRequiresTokenOnly(t *testing.T) {
 	t.Setenv("TELEGRAM_CHAT_ID", "")
 	t.Setenv("TELEGRAM_POLLING", "")
 	t.Setenv("STARTUP_NOTIFY", "")
+	t.Setenv("FILTER_USER_ID", "")
+	t.Setenv("FILTER_USER_NAME", "")
+	t.Setenv("FILTER_IGNORE_SELF", "")
 
 	if _, err := Load(""); err == nil {
 		t.Fatal("expected error when TELEGRAM_BOT_TOKEN is missing")
@@ -89,6 +113,12 @@ func TestLoadRequiresTokenOnly(t *testing.T) {
 	}
 	if !cfg.StartupNotify {
 		t.Errorf("expected StartupNotify to default to true")
+	}
+	if cfg.HasUserFilter() {
+		t.Errorf("expected HasUserFilter() to default to false")
+	}
+	if cfg.FilterIgnoreSelf {
+		t.Errorf("expected FilterIgnoreSelf to default to false")
 	}
 
 	t.Setenv("STARTUP_NOTIFY", "false")

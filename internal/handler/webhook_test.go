@@ -219,3 +219,58 @@ func TestTelegramWebhookMyRoom(t *testing.T) {
 		t.Fatalf("unexpected telegram reply: %+v", received)
 	}
 }
+
+func TestWebhookUserFilter(t *testing.T) {
+	var mu sync.Mutex
+	var received []capturedTelegramRequest
+
+	tgServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req capturedTelegramRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatalf("decode telegram body: %v", err)
+		}
+		mu.Lock()
+		received = append(received, req)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer tgServer.Close()
+
+	cfg := newTestConfig("")
+	cfg.FilterUserIDs = []string{"5"}
+	cfg.FilterUserNames = []string{"Firlan"}
+	cfg.FilterIgnoreSelf = true
+
+	tgClient := telegram.NewClient(cfg.TelegramBotToken, tgServer.URL, tgServer.Client())
+	h := NewWebhookHandler(cfg, tgClient, discardLogger())
+
+	// 1. Work package assigned to someone else -> ignored
+	unrelated := `{"action":"work_package:updated","work_package":{"_type":"WorkPackage","id":1,"subject":"Other Task","_links":{"assignee":{"href":"/api/v3/users/9","title":"Budi"}}}}`
+	rec := httptest.NewRecorder()
+	h.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(unrelated)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ignored"`) {
+		t.Fatalf("expected unrelated event to be ignored, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. Self-triggered edit on own task -> ignored when FILTER_IGNORE_SELF=true
+	selfTriggered := `{"action":"work_package:updated","actor":{"_type":"User","id":5,"name":"Firlan"},"work_package":{"_type":"WorkPackage","id":2,"subject":"My Task","_links":{"assignee":{"href":"/api/v3/users/5","title":"Firlan"}}}}`
+	rec = httptest.NewRecorder()
+	h.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(selfTriggered)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ignored"`) {
+		t.Fatalf("expected self-triggered event to be ignored, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. Another user updates task assigned to me -> forwarded
+	fromOther := `{"action":"work_package:updated","actor":{"_type":"User","id":9,"name":"Budi"},"work_package":{"_type":"WorkPackage","id":3,"subject":"Task Untuk Saya","_links":{"assignee":{"href":"/api/v3/users/5","title":"Firlan"}}}}`
+	rec = httptest.NewRecorder()
+	h.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(fromOther)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok"`) {
+		t.Fatalf("expected matching event from other actor to be forwarded, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(received) != 1 || !strings.Contains(received[0].Text, "Task Untuk Saya") {
+		t.Fatalf("expected 1 forwarded telegram message for Task Untuk Saya, got %+v", received)
+	}
+}
