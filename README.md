@@ -59,6 +59,19 @@ go build -o bin/op-webhook.exe ./cmd/server
 go test -v ./...
 ```
 
+## Deployment otomatis ke VPS
+
+Workflow `.github/workflows/deploy.yml` menjalankan test lalu deploy saat ada push ke branch `master` (atau bisa dijalankan manual dari tab **Actions**).
+
+Siapkan hal berikut sebelum menjalankan workflow:
+
+1. Pastikan repository sudah di-clone di VPS pada `/home/firlan/op-webhook`, branch `master`, dan user SSH dapat menjalankan Docker serta melakukan `git pull`.
+2. Simpan `.env` berisi konfigurasi aplikasi di folder tersebut. Jangan commit `.env` ke repository.
+3. Pastikan Docker dan Cloudflare Tunnel sudah dikonfigurasi. Workflow meneruskan SSH melalui `cloudflared access ssh`, dan container membuka port `8080` hanya pada `127.0.0.1`.
+4. Tambahkan repository **Actions secrets** bernama `SSH_PRIVATE_KEY`, `VPS_HOST` (hostname Cloudflare Access SSH), dan `VPS_USER`.
+
+Secret aplikasi seperti `TELEGRAM_BOT_TOKEN` dan `OPENPROJECT_WEBHOOK_SECRET` tetap dibaca dari `.env` di VPS; workflow tidak menyalinnya ke GitHub Actions.
+
 ## Mendapatkan Chat ID dengan `/myroom`
 
 1. Isi `TELEGRAM_BOT_TOKEN` di `.env` (boleh kosongkan `TELEGRAM_CHAT_ID` dulu).

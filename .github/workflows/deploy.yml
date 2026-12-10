@@ -1,0 +1,110 @@
+name: Deploy OpenProject Webhook to VPS
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-openproject-webhook
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test and deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run tests
+        run: go test ./...
+
+      - name: Install cloudflared
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb \
+            --output cloudflared.deb
+          sudo dpkg -i cloudflared.deb
+          rm cloudflared.deb
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SSH_PRIVATE_KEY" ] || [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ]; then
+            echo "Set SSH_PRIVATE_KEY, VPS_HOST, and VPS_USER in GitHub Actions secrets." >&2
+            exit 1
+          fi
+
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          cat > "$HOME/.ssh/config" <<EOF
+          Host webhook-vps
+              HostName $VPS_HOST
+              User $VPS_USER
+              IdentityFile $HOME/.ssh/deploy_key
+              IdentitiesOnly yes
+              ProxyCommand cloudflared access ssh --hostname %h
+              StrictHostKeyChecking accept-new
+          EOF
+          chmod 600 "$HOME/.ssh/config"
+
+      - name: Deploy to VPS
+        run: |
+          ssh webhook-vps 'bash -s' <<'EOF'
+            set -euo pipefail
+            cd /home/firlan/op-webhook
+
+            if [ ! -f .env ]; then
+              echo "Missing /home/firlan/op-webhook/.env on the VPS." >&2
+              exit 1
+            fi
+
+            git pull --ff-only origin master
+            docker build --tag op-webhook:latest .
+
+            if docker container inspect op-webhook >/dev/null 2>&1; then
+              docker stop --time 10 op-webhook
+              docker rm op-webhook
+            fi
+
+            docker run --detach \
+              --name op-webhook \
+              --restart unless-stopped \
+              --env-file .env \
+              --publish 127.0.0.1:8080:8080 \
+              op-webhook:latest
+
+            for attempt in $(seq 1 45); do
+              health=$(docker inspect --format '{{.State.Health.Status}}' op-webhook)
+              if [ "$health" = "healthy" ]; then
+                echo "Webhook container is healthy."
+                exit 0
+              fi
+              if [ "$health" = "unhealthy" ]; then
+                break
+              fi
+              sleep 2
+            done
+
+            docker logs --tail 100 op-webhook >&2
+            echo "Webhook container did not become healthy." >&2
+            exit 1
+          EOF
